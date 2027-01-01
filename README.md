@@ -32,6 +32,8 @@ Closing the window hides it to the tray. To quit, right-click the tray icon and 
 ## Limits
 It controls the Windows recording level, not the gain knob inside the microphone. It has no EQ, sidetone or lighting controls.
 
+Tested only with the JBL Quantum Stream Talk.
+
 ## Build from source
 Download `JB-Lite-Mic.cs`, `JB-Lite-Mic.ico` and `build.bat` into one folder and run `build.bat`. It uses the C# compiler built into Windows.
 
