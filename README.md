@@ -12,7 +12,7 @@ A tiny replacement for JBL Quantum Engine when all you need is mic control. It i
 - **RAM:** about 7 MB instead of about 250 MB
 - **CPU:** 0% while idle, no polling
 
-Measured on the author's PC, your numbers may differ. It has fewer features than Quantum Engine: no EQ, sidetone or lighting.
+Measured on the author's PC, your numbers may differ.
 
 ## Download
 Get `JB-Lite-Mic.exe` from [Releases](../../releases/latest), put it in a permanent folder and run it. No installation needed.
