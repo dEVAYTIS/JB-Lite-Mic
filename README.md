@@ -4,6 +4,14 @@ A tiny Windows mic control for the **JBL Quantum Stream Talk**. Version 1.0.
 
 *Unofficial project. Not affiliated with or endorsed by JBL or HARMAN.*
 
+## Why JB-Lite Mic
+A tiny replacement for JBL Quantum Engine when all you need is mic control. It is made to use less memory and CPU.
+
+- **RAM:** about 7 MB instead of about 250 MB
+- **CPU:** 0% while idle, no polling
+
+Measured on the author's PC, your numbers may differ. It has fewer features than Quantum Engine: no EQ, sidetone or lighting.
+
 ## Download
 Get `JB-Lite-Mic.exe` from [Releases](../../releases/latest), put it in a permanent folder and run it. No installation needed.
 
