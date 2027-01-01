@@ -1,5 +1,7 @@
 # JB-Lite Mic
 
+![JB-Lite Mic](screenshot.png)
+
 A tiny Windows mic control for the **JBL Quantum Stream Talk**. Version 1.0.
 
 *Unofficial project. Not affiliated with or endorsed by JBL or HARMAN.*
