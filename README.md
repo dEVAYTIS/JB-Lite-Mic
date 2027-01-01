@@ -1,5 +1,3 @@
-<img width="347" height="273" alt="screenshot" src="https://github.com/user-attachments/assets/b78c6f2f-04bf-43db-be69-a39c91719eab" />
-
 # JB-Lite Mic
 
 A tiny Windows mic control for the **JBL Quantum Stream Talk**. Version 1.0.
