@@ -26,6 +26,9 @@ The exe is not signed, so Windows SmartScreen may warn you: **More info**, then 
 - Double-click the tray icon to show or hide the window. Right-click it to exit.
 - No EQ, sidetone or lighting controls. Tested only with the Quantum Stream Talk.
 
+## Help and bug reports
+Questions, bugs and settings for the mic: [r/QuantumStreamTalk](https://www.reddit.com/r/QuantumStreamTalk/)
+
 ## Remove
 Untick **Start with Windows**, exit from the tray, delete the exe and the `JB-Lite Mic` files in `%APPDATA%`.
 
