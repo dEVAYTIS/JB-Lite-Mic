@@ -12,6 +12,7 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("dEVAYTIS")]
 [assembly: AssemblyCopyright("Copyright (c) 2027 dEVAYTIS")]
 [assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
 // Windows Core Audio. Keep the method order; Skip = unused.
@@ -133,9 +134,9 @@ class Slider : Control {
     protected override void OnPaint(PaintEventArgs e) {
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         int r = Height / 2, x = r + (Width - 2 * r) * val / 100, h = Math.Max(4, Height / 6);
-        using (Brush back = new SolidBrush(Theme.Track)) e.Graphics.FillRectangle(back, 0, r - h / 2, Width, h);
+        using (Brush back = new SolidBrush(Theme.Track)) e.Graphics.FillRectangle(back, r, r - h / 2, Width - 2 * r, h);
         using (Brush acc = new SolidBrush(Enabled ? Theme.Accent : Theme.Dim)) {
-            e.Graphics.FillRectangle(acc, 0, r - h / 2, x, h);
+            e.Graphics.FillRectangle(acc, r, r - h / 2, x - r, h);
             e.Graphics.FillEllipse(acc, x - r, 0, 2 * r - 1, 2 * r - 1);
         }
     }
@@ -144,65 +145,174 @@ class Slider : Control {
 // checkbox drawn by hand: the standard one always uses the Windows accent color
 class Check : CheckBox {
     public Check() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
+    int Box { get { return Font.Height - 3; } }
+    // clickable area = box and text with equal padding
+    public void Fit() { Width = Height - Box + Box + 4 + TextRenderer.MeasureText(Text, Font).Width; }
     protected override void OnPaint(PaintEventArgs e) {
         Graphics g = e.Graphics;
         g.Clear(Theme.Back);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        int n = Font.Height - 3, y = (Height - n) / 2;
-        Color accent = Enabled ? Theme.Accent : Theme.Track;
-        if (Checked) {
-            using (Brush b = new SolidBrush(accent)) g.FillRectangle(b, 1, y, n, n);
-            using (Pen tick = new Pen(Theme.Back, n / 7f))
-                g.DrawLines(tick, new PointF[] { new PointF(1 + n * .2f, y + n * .52f),
-                    new PointF(1 + n * .42f, y + n * .73f), new PointF(1 + n * .82f, y + n * .28f) });
-        } else {
-            using (Pen border = new Pen(accent, 1.5f)) g.DrawRectangle(border, 1, y, n, n);
+        int n = Box, y = (Height - n) / 2, x = y, d = Height / 2, w = Width - 1, h = Height - 1;
+        using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+        using (Brush back = new SolidBrush(Theme.Track)) {
+            path.AddArc(0, 0, d, d, 180, 90);
+            path.AddArc(w - d, 0, d, d, 270, 90);
+            path.AddArc(w - d, h - d, d, d, 0, 90);
+            path.AddArc(0, h - d, d, d, 90, 90);
+            path.CloseFigure();
+            g.FillPath(back, path);
         }
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(n + 8, 0, Width - n - 8, Height),
+        Color accent = Enabled ? Theme.Accent : Theme.Dim;
+        if (Checked) {
+            using (Brush b = new SolidBrush(accent)) g.FillRectangle(b, x, y, n, n);
+            using (Pen tick = new Pen(Theme.Back, n / 7f))
+                g.DrawLines(tick, new PointF[] { new PointF(x + n * .2f, y + n * .52f),
+                    new PointF(x + n * .42f, y + n * .73f), new PointF(x + n * .82f, y + n * .28f) });
+        } else {
+            using (Brush inner = new SolidBrush(Theme.Back)) g.FillRectangle(inner, x, y, n, n);
+            using (Pen border = new Pen(accent, 1.5f)) g.DrawRectangle(border, x, y, n, n);
+        }
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(x + n + 5, 0, Width - x - n - 5, Height),
             Enabled ? Theme.Text : Theme.Dim, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
     }
 }
 
-// tray menu in the app's colors
-class MenuRenderer : ToolStripProfessionalRenderer {
-    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(Theme.Back); }
-    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
-    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e) {
-        if (!e.Item.Selected) return;
-        int w = e.Item.Width - 5, h = e.Item.Height - 1, d = 10;
+// own tray menu: a single button with the same margin on all four sides
+class TrayMenu : Form {
+    readonly Action exit;
+    public bool Hot;
+    public TrayMenu(Action exit) {
+        this.exit = exit;
+        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false; TopMost = true; DoubleBuffered = true;
+        BackColor = Theme.Back; Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+    }
+    public void Popup() {
+        float k;
+        using (Graphics g = CreateGraphics()) k = g.DpiX / 96f;
+        Size = new Size((int)(66 * k), (int)(40 * k));
+        Point p = Cursor.Position;
+        Rectangle area = Screen.FromPoint(p).WorkingArea;
+        Location = new Point(Math.Max(area.Left, Math.Min(p.X - Width / 2, area.Right - Width)),
+            Math.Min(p.Y - Height, area.Bottom - Height - 4));
+        Hot = false;
+        Show(); Activate();
+    }
+    protected override void OnHandleCreated(EventArgs e) {
+        base.OnHandleCreated(e);
+        int round = 2; // rounded corners on Windows 11
+        MainForm.DwmSetWindowAttribute(Handle, 33, ref round, 4);
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        Graphics g = e.Graphics;
+        g.Clear(Theme.Back);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+        // inner radius = window radius (1/5 of height) minus the margin, so the curves run parallel
+        int m = Height / 10, d = m * 2, w = Width - 2 * m, h = Height - 2 * m;
+        if (Hot)
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            using (Brush b = new SolidBrush(Theme.Accent)) {
+                path.AddArc(m, m, d, d, 180, 90);
+                path.AddArc(m + w - d, m, d, d, 270, 90);
+                path.AddArc(m + w - d, m + h - d, d, d, 0, 90);
+                path.AddArc(m, m + h - d, d, d, 90, 90);
+                path.CloseFigure();
+                g.FillPath(b, path);
+            }
+        TextRenderer.DrawText(g, "Exit", Font, ClientRectangle, Hot ? Theme.Back : Theme.Text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+    protected override void OnMouseEnter(EventArgs e) { Hot = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { Hot = false; Invalidate(); }
+    protected override void OnMouseClick(MouseEventArgs e) { Hide(); exit(); }
+    protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); Hide(); }
+}
+
+// wide close button in the app's style
+class CloseButton : Control {
+    bool hot;
+    public CloseButton() { DoubleBuffered = true; }
+    protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); }
+    protected override void OnVisibleChanged(EventArgs e) { hot = false; base.OnVisibleChanged(e); }
+    protected override void OnPaint(PaintEventArgs e) {
+        Graphics g = e.Graphics;
+        g.Clear(Theme.Back);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int d = Height / 2, w = Width - 1, h = Height - 1;
         using (var path = new System.Drawing.Drawing2D.GraphicsPath())
-        using (Brush b = new SolidBrush(Theme.Accent)) {
-            path.AddArc(2, 0, d, d, 180, 90);
-            path.AddArc(2 + w - d, 0, d, d, 270, 90);
-            path.AddArc(2 + w - d, h - d, d, d, 0, 90);
-            path.AddArc(2, h - d, d, d, 90, 90);
+        using (Brush b = new SolidBrush(hot ? Theme.Accent : Theme.Track)) {
+            path.AddArc(0, 0, d, d, 180, 90);
+            path.AddArc(w - d, 0, d, d, 270, 90);
+            path.AddArc(w - d, h - d, d, d, 0, 90);
+            path.AddArc(0, h - d, d, d, 90, 90);
             path.CloseFigure();
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            e.Graphics.FillPath(b, path);
+            g.FillPath(b, path);
+        }
+        float c = Width / 2f, m = Height / 2f, r = Height / 6f;
+        using (Pen pen = new Pen(hot ? Theme.Back : Theme.Text, Height / 14f)) {
+            g.DrawLine(pen, c - r, m - r, c + r, m + r);
+            g.DrawLine(pen, c - r, m + r, c + r, m - r);
         }
     }
-    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) {
-        e.TextColor = e.Item.Selected ? Theme.Back : Theme.Text;
-        base.OnRenderItemText(e);
+}
+
+// huge condensed percentage: the text outline is stretched to fill the box
+class BigText : Control {
+    public BigText() { DoubleBuffered = true; }
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+    System.Drawing.Drawing2D.GraphicsPath Shape(string text) {
+        var path = new System.Drawing.Drawing2D.GraphicsPath();
+        // Segoe UI Black ships with Windows; otherwise use the window font in bold
+        using (var black = new Font("Segoe UI Black", 10f)) {
+            bool found = black.Name == "Segoe UI Black";
+            path.AddString(text, found ? black.FontFamily : Font.FontFamily,
+                (int)(found ? FontStyle.Regular : FontStyle.Bold), 100f, PointF.Empty, StringFormat.GenericTypographic);
+        }
+        return path;
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        e.Graphics.Clear(Theme.Back);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (var widest = Shape("100%"))
+        using (var now = Shape(Text))
+        using (Brush brush = new SolidBrush(ForeColor)) {
+            RectangleF a = widest.GetBounds(), b = now.GetBounds();
+            float extra = 2.2f * Width / 111f; // thickens the upright strokes
+            float sx = (Width - 2 - extra) / a.Width, sy = (Height - 4) / a.Height;
+            // shorter values keep the same letter shape and stay right-aligned
+            using (var m = new System.Drawing.Drawing2D.Matrix(sx, 0, 0, sy, Width - 1 - extra / 2 - b.Right * sx, 2 - a.Top * sy))
+                now.Transform(m);
+            e.Graphics.FillPath(brush, now);
+            using (var pen = new Pen(ForeColor, extra)) {
+                pen.LineJoin = System.Drawing.Drawing2D.LineJoin.Round;
+                pen.ScaleTransform(1f, 0.3f); // wider sideways, almost no change in height
+                e.Graphics.DrawPath(pen, now);
+            }
+        }
     }
 }
 
 class MainForm : Form {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     readonly string cfg = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "JB-Lite Mic.txt");
-    readonly Label percent = new Label();
+    readonly BigText percent = new BigText();
     readonly Slider slider = new Slider();
-    readonly CheckBox mute = new Check(), hold = new Check(), auto = new Check();
+    readonly Check mute = new Check(), auto = new Check();
+    readonly Font titleFont = new Font("Segoe UI", 13f, FontStyle.Bold);
+    Size wanted;
+    bool restore = true;
     readonly NotifyIcon tray = new NotifyIcon();
     // runs once after a USB change, then stops
     readonly System.Windows.Forms.Timer replug = new System.Windows.Forms.Timer();
     Notify notify;
     IVolume vol;
-    int target = -1, applied;
+    int level = -1;
     bool hidden, exiting, placed;
     int retries;
 
-    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+    [DllImport("dwmapi.dll")] internal static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     // lilac circle with a white dot, drawn at runtime so no .ico file is needed
@@ -225,29 +335,27 @@ class MainForm : Form {
         Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(320, 170);
+        ClientSize = new Size(302, 142);
+        DoubleBuffered = true;
         Icon = MakeIcon();
-        FormBorderStyle = FormBorderStyle.FixedSingle;
+        FormBorderStyle = FormBorderStyle.FixedSingle; // its title bar is removed in WndProc
         MaximizeBox = false;
-        MinimizeBox = false;
         StartPosition = FormStartPosition.Manual;
 
-        mute.SetBounds(22, 16, 278, 24); mute.Text = "Mute";
-        hold.SetBounds(22, 42, 278, 24); hold.Text = "Lock this level"; hold.Checked = true;
-        auto.SetBounds(22, 68, 278, 24); auto.Text = "Start with Windows";
-        percent.SetBounds(220, 102, 80, 24); percent.TextAlign = ContentAlignment.TopRight;
-        percent.ForeColor = Theme.Text;
-        slider.SetBounds(23, 128, 274, 22);
-        Label version = new Label();
-        version.SetBounds(20, 102, 80, 24);
-        version.ForeColor = Theme.Dim; version.Text = "v1.0";
-        Controls.Add(version);
-        Controls.AddRange(new Control[] { percent, slider, mute, hold, auto });
+        mute.SetBounds(12, 42, 100, 28); mute.Text = "Mute";
+        auto.SetBounds(12, 76, 200, 28); auto.Text = "Start with Windows";
+        percent.SetBounds(181, 43, 111, 60); percent.ForeColor = Theme.Text;
+        slider.SetBounds(9, 110, 284, 22); // the line itself runs from 20 to 282
+        Controls.AddRange(new Control[] { percent, slider, mute, auto });
+        CloseButton close = new CloseButton();
+        close.SetBounds(226, 5, 66, 27); // same width as the Exit button
+        close.Click += delegate { Close(); }; // hides to the tray
+        Controls.Add(close);
         ResumeLayout(false);
 
         try {
             string[] s = File.ReadAllLines(cfg);
-            target = Math.Max(-1, Math.Min(100, int.Parse(s[0]))); hold.Checked = bool.Parse(s[1]);
+            level = Math.Max(-1, Math.Min(100, int.Parse(s[0])));
         } catch { } // no settings file on first run
         using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey))
             auto.Checked = k != null && k.GetValue("JB-Lite Mic") != null;
@@ -255,10 +363,12 @@ class MainForm : Form {
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
                 k.SetValue("JB-Lite Mic", "\"" + Application.ExecutablePath + "\" /tray");
 
-        slider.Moved += delegate { target = slider.Value; percent.Text = target + "%"; Apply(); };
+        slider.Moved += delegate {
+            level = slider.Value; percent.Text = level + "%";
+            if (vol != null) vol.SetLevel(level / 100f, IntPtr.Zero);
+        };
         slider.MouseUp += delegate { Save(); };
         slider.MouseWheel += delegate { Save(); };
-        hold.Click += delegate { target = slider.Value; Apply(); Save(); };
         mute.Click += delegate { if (vol != null) vol.SetMute(mute.Checked, IntPtr.Zero); };
         auto.Click += delegate {
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey)) {
@@ -267,23 +377,14 @@ class MainForm : Form {
             }
         };
 
-        ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("Open", null, delegate { Open(); });
-        menu.Items.Add("Exit", null, delegate { exiting = true; Close(); });
-        menu.Renderer = new MenuRenderer();
-        menu.ShowImageMargin = false;
-        menu.Font = Font;
-        menu.BackColor = Theme.Back;
-        menu.Padding = new Padding(3, 5, 3, 5);
-        foreach (ToolStripItem item in menu.Items) item.Padding = new Padding(8, 4, 24, 4);
-        menu.Opened += delegate {
-            int round = 2; // rounded corners on Windows 11
-            DwmSetWindowAttribute(menu.Handle, 33, ref round, 4);
-        };
+        TrayMenu menu = new TrayMenu(delegate { exiting = true; Close(); });
         tray.Icon = Icon;
         tray.Text = "JB-Lite Mic";
-        tray.ContextMenuStrip = menu;
-        tray.DoubleClick += delegate { Open(); };
+        tray.MouseUp += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Right) menu.Popup(); };
+        tray.MouseDoubleClick += delegate(object o, MouseEventArgs e) {
+            if (e.Button != MouseButtons.Left) return;
+            if (Visible && WindowState == FormWindowState.Normal) Hide(); else Open();
+        };
         tray.Visible = true;
 
         notify = new Notify(delegate {
@@ -312,17 +413,18 @@ class MainForm : Form {
     }
 
     protected override void WndProc(ref Message m) {
+        // 0x83 = WM_NCCALCSIZE: no system title bar, yet Windows still sees a normal window
+        // and plays its own open/close animation (only when animations are enabled)
+        if (m.Msg == 0x83) { m.Result = IntPtr.Zero; return; }
+        if (m.Msg == 0x86) m.LParam = (IntPtr)(-1); // WM_NCACTIVATE: don't repaint a system frame
+        if (m.Msg == 0x84) { // WM_NCHITTEST: drag by the top strip
+            int y = PointToClient(new Point(unchecked((int)(long)m.LParam))).Y;
+            m.Result = (IntPtr)(y < Bar * Width / 302 ? 2 : 1);
+            return;
+        }
         // 0x219: device plugged in or removed, 0x218: sleep or wake
         if (m.Msg == 0x219 || m.Msg == 0x218) Watch();
         base.WndProc(ref m);
-    }
-
-    void Apply() {
-        if (vol == null) return;
-        vol.SetLevel(target / 100f, IntPtr.Zero);
-        float v;
-        // the device may round the level, so remember the real one
-        applied = vol.GetLevel(out v) == 0 ? (int)Math.Round(v * 100) : target;
     }
 
     void Poll() {
@@ -335,39 +437,63 @@ class MainForm : Form {
         }
         if (vol == null || vol.GetLevel(out v) != 0 || vol.GetMute(out muted) != 0) {
             vol = null;
-            slider.Enabled = mute.Enabled = hold.Enabled = false;
+            slider.Enabled = mute.Enabled = false;
             percent.Text = "--";
             return;
         }
-        slider.Enabled = mute.Enabled = hold.Enabled = true;
+        slider.Enabled = mute.Enabled = true;
         int now = (int)Math.Round(v * 100);
-        if (target < 0) { target = now < 5 ? 80 : now; fresh = true; }
-        if (hold.Checked) {
-            if (fresh || Math.Abs(now - applied) > 1) Apply();
-            slider.Value = target;
-        } else if (!slider.Capture) { // don't fight the mouse while dragging
-            slider.Value = target = now;
-        }
+        // once per start: if the level came up as 0%, put the last one back
+        if (restore && now == 0 && level > 0 && vol.SetLevel(level / 100f, IntPtr.Zero) == 0) now = level;
+        restore = false;
+        if (now > 0) level = now;
+        if (!slider.Capture) slider.Value = now; // don't fight the mouse while dragging
         percent.Text = slider.Value + "%";
         mute.Checked = muted;
     }
 
     void Save() {
-        try { File.WriteAllLines(cfg, new string[] { target.ToString(), hold.Checked.ToString() }); } catch { }
+        try { File.WriteAllText(cfg, level.ToString()); } catch { }
     }
 
-    void Open() { Release(); Poll(); Show(); WindowState = FormWindowState.Normal; Activate(); }
+    void Open() { Release(); Poll(); Show(); WindowState = FormWindowState.Normal; TopMost = true; TopMost = false; Activate(); }
 
     protected override void OnHandleCreated(EventArgs e) {
         base.OnHandleCreated(e);
-        int on = 1;
-        DwmSetWindowAttribute(Handle, 20, ref on, 4); // dark title bar
+        int round = 2; // rounded corners on Windows 11
+        DwmSetWindowAttribute(Handle, 33, ref round, 4);
+    }
+
+    const int Bar = 36; // title bar height at 100% scale
+
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        Graphics g = e.Graphics;
+        float k = Width / 302f;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using (Brush b = new SolidBrush(Theme.Accent)) g.FillEllipse(b, 9 * k, 8 * k, 22 * k, 22 * k);
+        g.FillEllipse(Brushes.White, 13.5f * k, 12.5f * k, 13 * k, 13 * k);
+        TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.Left | TextFormatFlags.Bottom;
+        int x = (int)(36 * k), name = TextRenderer.MeasureText(g, Text, titleFont, Size, flags).Width;
+        TextRenderer.DrawText(g, Text, titleFont, new Rectangle(x, 0, name + 4, (int)(31 * k)), Theme.Text, flags);
+        // version sits right after the name, on the same baseline
+        TextRenderer.DrawText(g, "v1.0", Font, new Rectangle(x + name + (int)(6 * k), 0, (int)(50 * k), (int)(29 * k)), Theme.Dim, flags);
+    }
+
+    protected override void OnResize(EventArgs e) { // keep the size after minimize and restore
+        base.OnResize(e);
+        if (!wanted.IsEmpty && WindowState == FormWindowState.Normal && Size != wanted) Size = wanted;
     }
 
     // window position lives in its own file next to the settings
     string PosFile { get { return cfg + ".pos"; } }
 
     void Place() {
+        float k;
+        using (Graphics g = CreateGraphics()) k = g.DpiX / 96f;
+        wanted = new Size((int)Math.Round(302 * k), (int)Math.Round(142 * k));
+        Size = wanted;
+        mute.Fit(); auto.Fit();
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         Point p = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
         try {
@@ -387,7 +513,7 @@ class MainForm : Form {
     }
 
     void SavePosition() {
-        if (!placed) return; // never shown: keep what is on disk
+        if (!placed || WindowState != FormWindowState.Normal) return; // never shown: keep what is on disk
         try { File.WriteAllLines(PosFile, new string[] { Left.ToString(), Top.ToString() }); } catch { }
     }
 
@@ -409,11 +535,17 @@ class MainForm : Form {
     [STAThread]
     static void Main(string[] args) {
         bool first;
-        using (Mutex m = new Mutex(true, "JB-Lite-Mic-Single", out first)) {
-            if (!first) return;
+        using (Mutex m = new Mutex(true, "JB-Lite-Mic-Single", out first))
+        using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "JB-Lite-Mic-Show")) {
+            // a second start asks the running copy to open its window
+            if (!first) { if (args.Length == 0) show.Set(); return; }
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             MainForm form = new MainForm(args.Length > 0 && args[0] == "/tray");
+            // sleeps until signalled: no polling
+            ThreadPool.RegisterWaitForSingleObject(show, delegate {
+                try { form.BeginInvoke((Action)form.Open); } catch (InvalidOperationException) { }
+            }, null, -1, false);
             Application.Run(form);
         }
     }
